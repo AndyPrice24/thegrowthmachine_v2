@@ -38,8 +38,11 @@ function phaseGantt(e, { compact = false, work = true, portal = false } = {}) {
   const s = new Date(g.start + 'T00:00:00').getTime(), en = new Date(g.end + 'T00:00:00').getTime() + 864e5;
   const W = 900, LW = compact ? 230 : 260, RH = 30, TOP = 22;
   const x = (iso) => LW + (new Date(iso + 'T00:00:00').getTime() - s) / (en - s) * (W - LW - 10);
-  const WK = work ? ganttWork(e, portal) : { rows: [], props: [] }; const WR = 38; const wTop = TOP + g.phases.length * RH + 14;
-  const H = TOP + g.phases.length * RH + 8 + (WK.rows.length || WK.props.length ? 44 + WK.rows.length * WR + (WK.props.length ? WR : 0) + 14 : 0);
+  const WK = work ? ganttWork(e, portal) : { rows: [], props: [] }; const WR = 38, PR = 24; const wTop = TOP + g.phases.length * RH + 14;
+  const H = TOP + g.phases.length * RH + 8 + (WK.rows.length || WK.props.length ? 44 + WK.rows.length * WR + (WK.props.length ? 34 + WK.props.length * PR : 0) + 14 : 0);
+  // Names wrap onto two lines rather than being cut short (26 Nov walkthrough).
+  const wrap2 = (s, n) => { const w = String(s || '').split(/\s+/); const L = ['']; w.forEach((x) => { const cur = L[L.length - 1]; if (!cur || (cur + ' ' + x).length <= n) L[L.length - 1] = cur ? cur + ' ' + x : x; else L.push(x); }); return L.length <= 2 ? L : [L[0], trunc(L.slice(1).join(' '), n)]; };
+  const NW = compact ? 34 : 40;
   let svg = `<svg viewBox="0 0 ${W} ${H}" class="gantt-svg" role="img" aria-label="Engagement timeline">`;
   [0, 1, 2, 3].forEach((k) => { const iso = addMonthsISO(g.start, k); if (iso > g.end) return; svg += `<line class="g-grid" x1="${x(iso)}" x2="${x(iso)}" y1="${TOP - 4}" y2="${H}"/><text class="g-lab" x="${x(iso) + 4}" y="12">Month ${k + 1} · ${fmtD(iso)}</text>`; });
   splitList(g.reviewDates).forEach((r) => { if (r >= g.start && r <= g.end) svg += `<line class="g-review" x1="${x(r)}" x2="${x(r)}" y1="${TOP - 4}" y2="${H}"><title>Fortnightly review ${fmtD(r)}</title></line>`; });
@@ -60,17 +63,20 @@ function phaseGantt(e, { compact = false, work = true, portal = false } = {}) {
       const y = wTop + 44 + i * WR; const bh = 14, by = y + 12; const c = GW_C[splitList(r.it.depts)[0]] || '#888';
       const xa = xs(r.start), xt = xs(T), xe = xs(r.end); const cls = r.it.stage === 'live' ? 'done' : r.it.stage === 'approved' ? 'appr' : 'doing';
       const tip = `${r.it.title} · ${ITEM_STAGE_NAME[r.it.stage] || r.it.stage} since ${fmtD(r.start)}${r.next ? ` · next: ${trunc(r.next.t, 80)} (${fmtD(r.next.d)})` : ''}${r.known ? ` · planned finish ${fmtD(r.end)}` : ' · finish to set'}`;
-      svg += `<circle cx="5" cy="${by + bh / 2}" r="4.5" fill="${c}"/><text class="g-wname" x="15" y="${by + bh / 2 + 4.5}">${esc(trunc(r.it.title, compact ? 30 : 36))}</text>`;
+      const nl = wrap2(r.it.title, NW);
+      svg += `<circle cx="5" cy="${by + bh / 2}" r="4.5" fill="${c}"/><text class="g-wname" x="15" y="${by + bh / 2 + 4.5 - (nl.length > 1 ? 6.5 : 0)}">${nl.map((l, k) => `<tspan x="15" dy="${k ? 13 : 0}">${esc(l)}</tspan>`).join('')}<title>${esc(r.it.title)}</title></text>`;
       if (xt > xa) svg += `<rect class="g-bar g-w ${cls}" x="${xa}" y="${by}" width="${xt - xa}" height="${bh}" rx="4" data-tip="${esc(tip)}"/>`;
       if (xe > xt) svg += r.known ? `<rect class="g-plan" x="${xt}" y="${by + 1}" width="${xe - xt}" height="${bh - 2}" rx="4"/>` : `<rect class="g-tbd" x="${xt}" y="${by + 4}" width="${xe - xt}" height="${bh - 8}" rx="3" fill="url(#gTbd)"/><text class="g-tbdl" x="${xe + 10}" y="${by + bh / 2 + 4}">finish to set</text>`;
       r.ms.forEach((m) => { const mx = xs(m.d), cy = by + bh / 2; const k = m.d <= T ? 'done' : m === r.next ? 'next' : 'plan';
         svg += `<path class="g-ms ${k}" d="M${mx},${cy - 6.5} L${mx + 6.5},${cy} L${mx},${cy + 6.5} L${mx - 6.5},${cy} Z"><title>${esc(m.t)} · ${fmtD(m.d)}</title></path>`; });
-      if (r.next) svg += `<text class="g-nx" x="${xs(r.next.d) + 9}" y="${by - 4}">${esc(trunc(r.next.t, 44))} · ${esc(fmtD(r.next.d, { day: 'numeric', month: 'short' }))}</text>`;
+      if (r.next) { const nx0 = xs(r.next.d) + 9, room = Math.max(12, Math.floor((W - 12 - nx0) / 5.8) - 9); svg += `<text class="g-nx" x="${nx0}" y="${by - 4}">${esc(trunc(r.next.t, Math.min(44, room)))} · ${esc(fmtD(r.next.d, { day: 'numeric', month: 'short' }))}<title>${esc(r.next.t)}</title></text>`; }
     });
     if (WK.props.length) {
-      const y = wTop + 44 + WK.rows.length * WR + 12; const cx0 = WK.rev ? x(WK.rev) : x(st.today);
-      svg += `<text class="g-wname" x="0" y="${y + 13}">Waiting for a decision</text>` + WK.props.map((it, i) => `<circle class="g-prop" cx="${cx0 - (WK.props.length - 1) * 7 + i * 14}" cy="${y + 9}" r="5.5" stroke="${GW_C[splitList(it.depts)[0]] || '#888'}"><title>${esc(it.title)}</title></circle>`).join('')
-        + `<text class="g-nx" x="${cx0 + WK.props.length * 7 + 8}" y="${y + 13}">${WK.props.length} proposal${WK.props.length === 1 ? '' : 's'}${WK.rev ? ` for the ${esc(fmtD(WK.rev, { day: 'numeric', month: 'short' }))} review` : ''}</text>`;
+      const y0 = wTop + 44 + WK.rows.length * WR + 6; const cx0 = WK.rev ? x(WK.rev) : x(st.today);
+      svg += `<line class="g-sep" x1="0" x2="${W - 10}" y1="${y0}" y2="${y0}"/><text class="g-sh" x="0" y="${y0 + 20}">WAITING FOR A DECISION</text><text class="g-shr" x="${W - 10}" y="${y0 + 20}" text-anchor="end">${WK.props.length} proposal${WK.props.length === 1 ? '' : 's'}${WK.rev ? ` for the ${esc(fmtD(WK.rev, { day: 'numeric', month: 'short' }))} review` : ''}</text>`;
+      WK.props.forEach((it, i) => { const y = y0 + 34 + i * PR; const c = GW_C[splitList(it.depts)[0]] || '#888';
+        svg += `<circle cx="5" cy="${y + 8}" r="4.5" fill="${c}"/><text class="g-wname" x="15" y="${y + 12}">${esc(trunc(it.title, Math.max(NW, Math.floor((x(st.today) - 30) / 6.2))))}<title>${esc(it.title)}</title></text>`
+          + `<line class="g-propl" x1="${x(st.today)}" x2="${cx0}" y1="${y + 8}" y2="${y + 8}"/><circle class="g-prop" cx="${cx0}" cy="${y + 8}" r="5.5" stroke="${c}"><title>${esc(it.title)}: for the ${esc(fmtD(WK.rev || st.today))} review</title></circle>`; });
     }
     svg += '<defs><linearGradient id="gTbd"><stop offset="0" stop-color="#cfc7ba"/><stop offset="1" stop-color="#cfc7ba" stop-opacity="0"/></linearGradient></defs>';
   }
